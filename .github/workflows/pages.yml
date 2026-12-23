@@ -1,0 +1,57 @@
+# Builds the web app and publishes it to GitHub Pages, which serves sealvis.com.
+# The app reads each dataset's images and tables straight from the seal-vis S3 bucket.
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Let a running deployment finish; a newer push waits for it.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0 # the version that wrote bun.lockb
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build the web app
+        run: bun run build
+        env:
+          REACT_APP_GIT_HASH: ${{ github.sha }}
+
+      # Datasets are app routes (sealvis.com/SDSS), not files. Pages answers a path
+      # it has no file for with 404.html, so 404.html has to be the app as well.
+      - name: Serve the app at dataset paths
+        run: cp build/dist/index.html build/dist/404.html
+
+      - uses: actions/configure-pages@v6
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
