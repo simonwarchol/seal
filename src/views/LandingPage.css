@@ -93,6 +93,10 @@ section .wave span:nth-child(3) {
     font-size: 1.3rem !important;
 }
 
+.venue-text {
+    font-size: 1.3rem !important;
+}
+
 @media (max-width: 768px) {
     .title-text {
         font-size: 1.2rem !important;
@@ -103,6 +107,10 @@ section .wave span:nth-child(3) {
     }
 
     .affiliations-text {
+        font-size: 0.8rem !important;
+    }
+
+    .venue-text {
         font-size: 0.8rem !important;
     }
 }
@@ -117,6 +125,10 @@ section .wave span:nth-child(3) {
     }
 
     .affiliations-text {
+        font-size: 0.7rem !important;
+    }
+
+    .venue-text {
         font-size: 0.7rem !important;
     }
 }

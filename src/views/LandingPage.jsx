@@ -51,6 +51,41 @@ function VersionFooter() {
     );
 }
 
+const PAPER_URL = "https://doi.org/10.1109/TVCG.2025.3634794";
+const PREPRINT_URL = "https://doi.org/10.1101/2025.07.19.665696";
+
+// A link styled as a button. Filled buttons swap to an outline on hover;
+// outlined buttons fill. The outline keeps a dark fill so it stays readable
+// when the blue wave passes behind it.
+function LinkButton({ href, color, outlined = false, children }) {
+    const filled = { backgroundColor: color, color: '#ffffff' };
+    const outline = { backgroundColor: 'rgba(20, 20, 20, 0.85)', color };
+    const [rest, hover] = outlined ? [outline, filled] : [filled, outline];
+    return (
+        <Typography
+            component="a"
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            style={{
+                ...rest,
+                padding: '10px 20px',
+                borderRadius: '6px',
+                textDecoration: 'none',
+                fontSize: '1.1rem',
+                fontWeight: 'bold',
+                display: 'inline-block',
+                transition: 'background-color 0.3s ease',
+                border: `2px solid ${color}`
+            }}
+            onMouseEnter={(e) => Object.assign(e.currentTarget.style, hover)}
+            onMouseLeave={(e) => Object.assign(e.currentTarget.style, rest)}
+        >
+            {children}
+        </Typography>
+    );
+}
+
 function LandingPage() {
     const navigate = useNavigate();
 
@@ -114,7 +149,7 @@ function LandingPage() {
 
                 {/* Affiliations - simplified */}
                 <div style={{
-                    marginBottom: '40px',
+                    marginBottom: '20px',
                     fontSize: '0.8em'
                 }}>
                     <Typography
@@ -135,6 +170,19 @@ function LandingPage() {
                         <sup>2</sup> Laboratory of Systems Pharmacology, Harvard Medical School
                     </Typography>
                 </div>
+
+                {/* Venue */}
+                <Typography
+                    className="venue-text"
+                    style={{
+                        color: '#ffffff',
+                        marginBottom: '30px'
+                    }}
+                >
+                    Published in <i>IEEE Transactions on Visualization and Computer Graphics</i> (TVCG), vol. 32, no. 1, 2026
+                    <br />
+                    Presented at IEEE VIS 2025
+                </Typography>
 
                 {/* Mobile Warning */}
                 <MobileView>
@@ -165,65 +213,15 @@ function LandingPage() {
                     gap: '15px',
                     flexWrap: 'wrap'
                 }}>
-                    {/* bioRxiv Preprint Link */}
-                    <Typography
-                        component="a"
-                        href="https://www.biorxiv.org/content/10.1101/2025.07.19.665696"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                            color: '#ffffff',
-                            backgroundColor: '#4973ff',
-                            padding: '10px 20px',
-                            borderRadius: '6px',
-                            textDecoration: 'none',
-                            fontSize: '1.1rem',
-                            fontWeight: 'bold',
-                            display: 'inline-block',
-                            transition: 'background-color 0.3s ease',
-                            border: '2px solid #4973ff'
-                        }}
-                        onMouseEnter={(e) => {
-                            e.target.style.backgroundColor = 'transparent';
-                            e.target.style.color = '#4973ff';
-                        }}
-                        onMouseLeave={(e) => {
-                            e.target.style.backgroundColor = '#4973ff';
-                            e.target.style.color = '#ffffff';
-                        }}
-                    >
-                        📄 Preprint
-                    </Typography>
-
-                    {/* GitHub Link */}
-                    <Typography
-                        component="a"
-                        href="https://github.com/simonwarchol/seal"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        style={{
-                            color: '#ffffff',
-                            backgroundColor: '#333333',
-                            padding: '10px 20px',
-                            borderRadius: '6px',
-                            textDecoration: 'none',
-                            fontSize: '1.1rem',
-                            fontWeight: 'bold',
-                            display: 'inline-block',
-                            transition: 'background-color 0.3s ease',
-                            border: '2px solid #333333'
-                        }}
-                        onMouseEnter={(e) => {
-                            e.target.style.backgroundColor = 'transparent';
-                            e.target.style.color = '#333333';
-                        }}
-                        onMouseLeave={(e) => {
-                            e.target.style.backgroundColor = '#333333';
-                            e.target.style.color = '#ffffff';
-                        }}
-                    >
+                    <LinkButton href={PAPER_URL} color="#4973ff">
+                        📄 Paper (IEEE TVCG)
+                    </LinkButton>
+                    <LinkButton href={PREPRINT_URL} color="#4973ff" outlined>
+                        Preprint (bioRxiv)
+                    </LinkButton>
+                    <LinkButton href="https://github.com/simonwarchol/seal" color="#333333">
                         🐙 GitHub
-                    </Typography>
+                    </LinkButton>
                 </div>
 
                 {/* Dataset Grid */}

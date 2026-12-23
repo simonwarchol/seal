@@ -10,6 +10,8 @@ Simon Warchol¹ ², Grace Guo¹ ², Johannes Knittel¹, Dan Freeman², Usha Bhal
 ¹ Harvard John A. Paulson School of Engineering and Applied Sciences<br>
 ² Laboratory of Systems Pharmacology, Harvard Medical School
 
+Published in *IEEE Transactions on Visualization and Computer Graphics* (TVCG), vol. 32, no. 1, 2026, and presented at IEEE VIS 2025.
+
 ![The SEAL interface: a hybrid embedding view and a spatial image view above a set view of feature summaries](docs/teaser.jpg)
 
 **SEAL's interface.** **(A)** The hybrid embedding view draws each cell as its own image crop, placed at its embedding coordinates. **(B)** The spatial image view shows the same cells in the original tissue. **(C)** The set view lists clusters and user selections side by side. **(D)** Set features show, for each set, which features matter most (importance) and how the set differs from the whole dataset (occurrence), and can add a set's neighbors or compare two sets. **(E)** Image channel controls.
