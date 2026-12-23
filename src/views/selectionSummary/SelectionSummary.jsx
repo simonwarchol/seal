@@ -174,7 +174,6 @@ function SelectionSummary({ selections = [], cellSets, setCellSetSelection, rast
 
 
     const [comparisonResults, setComparisonResults] = useState(null);
-    const serverUrl = useStore((state) => state.serverUrl);
     const datasetId = useStore((state) => state.datasetId);
     useEffect(() => {
         console.log('comparisonResults', comparisonResults);
@@ -195,7 +194,6 @@ function SelectionSummary({ selections = [], cellSets, setCellSetSelection, rast
             try {
                 const comparison = await requestSetCompare({
                     datasetId,
-                    serverUrl,
                     body: {
                         sets: [
                             {
@@ -231,7 +229,7 @@ function SelectionSummary({ selections = [], cellSets, setCellSetSelection, rast
         return () => {
             mounted = false;
         };
-    }, [compareSelections, cellSets, serverUrl, datasetId]);
+    }, [compareSelections, cellSets, datasetId]);
 
     // Clear comparison results and selections when exiting compare mode
     useEffect(() => {

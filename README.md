@@ -20,7 +20,7 @@ Published in *IEEE Transactions on Visualization and Computer Graphics* (TVCG), 
 
 Embeddings such as UMAP are a common way to explore spatially-resolved data, like single cells segmented from multiplexed tissue images. A scatter plot of points, though, hides what each object looks like and where it sits in the image. SEAL links the embedding to the imaging data. Clusters and lasso selections are linked across both views, and every set is summarized with precomputed per-cell SHAP feature importance, feature enrichment against the whole dataset, spatial or embedding neighborhoods, and set operations (intersection, union, difference, complement) between two selections.
 
-SEAL is built on [Vitessce](https://github.com/vitessce/vitessce) and [Viv](https://github.com/hms-dbmi/viv). The web app runs entirely in the browser: it streams pyramidal OME-TIFF images straight from cloud storage, and computes set summaries, neighborhoods and set comparisons from each dataset's Parquet files.
+SEAL is built on [Vitessce](https://github.com/vitessce/vitessce) and [Viv](https://github.com/hms-dbmi/viv) and runs entirely in the browser, as a web app and as a notebook widget. It streams pyramidal OME-TIFF images straight from cloud storage, and computes set summaries, neighborhoods and set comparisons from each dataset's cell table and SHAP values.
 
 ## Demo datasets
 
@@ -33,13 +33,13 @@ The web app opens a dataset at `https://sealvis.com/<ID>`. Its files are public 
 
 ## Using SEAL in a notebook
 
-SEAL ships as a Jupyter widget built with [anywidget](https://anywidget.dev). Install it from this repository (the built front end is checked in, so no JavaScript toolchain is needed):
+SEAL also ships as a Jupyter widget built with [anywidget](https://anywidget.dev). It is the web app's front end, analysis included, so it needs no server and runs in Jupyter and Google Colab. Install it from this repository (the built front end is checked in, so no JavaScript toolchain is needed):
 
 ```sh
 pip install "git+https://github.com/simonwarchol/seal.git"
 ```
 
-Then point the widget at a dataset:
+Then point the widget at a dataset's files:
 
 ```python
 from seal_widget import Seal
@@ -57,10 +57,20 @@ config = {
     "contourUrl": f"{base}/contour.json",
     "clusterColumns": ["cluster"],
 }
-Seal(df=None, config=config)
+Seal(config=config)
 ```
 
-With `df=None` and `parquetUrl` and `shapUrl` at public URLs, as here, the widget computes the set summaries, neighborhoods and set comparisons in the browser, like the web app, so it also works in Google Colab. Pass a pandas DataFrame of cells as `df` instead (one row per row of `shapUrl`'s table, in the same order) and the widget starts SEAL's analysis server (FastAPI, port 8181) in a background thread to compute them from that DataFrame. The browser can reach that server only when the notebook runs on your own machine, so this doesn't work in Colab.
+The cell table and SHAP values can also come from pandas DataFrames:
+
+```python
+import pandas as pd
+
+cells = pd.read_parquet(f"{base}/df.parquet")  # stand-ins for your own DataFrames
+shap_values = pd.read_parquet(f"{base}/shap.parquet")
+Seal(config=config, df=cells, shap=shap_values)
+```
+
+`df` has one row per cell, with the columns of `df.parquet` (see [Data format](#data-format)), and takes the place of `csvUrl` and `parquetUrl`. `shap` has one row per row of `df`, in the same order, and takes the place of `shapUrl`. The config can then leave those three URLs out. The widget sends both DataFrames to the browser, which computes everything as it does for files at URLs. Images always come from the config's URLs.
 
 ## Data format
 
@@ -87,24 +97,24 @@ bun install
 bun run dev      # web app at http://localhost:3000
 ```
 
-The web app needs no server of its own. [`src/analysis/`](src/analysis/) reads a dataset's `df.parquet` and `shap.parquet` with [hyparquet](https://github.com/hyparam/hyparquet) and computes set summaries, neighborhoods (with [flatbush](https://github.com/mourner/flatbush)) and set comparisons in the browser. It refuses files over 100 MB, so datasets with larger tables get no set summaries in the web app.
+SEAL has no server. Its one analysis implementation, [`src/analysis/`](src/analysis/), runs in the browser for the web app and the widget alike. It reads a dataset's cell table and SHAP values with [hyparquet](https://github.com/hyparam/hyparquet), from their URLs or from the DataFrames passed to the widget, and computes set summaries, neighborhoods (with [flatbush](https://github.com/mourner/flatbush)) and set comparisons. It won't download files over 100 MB, so datasets whose tables are larger get no set summaries.
 
 Other scripts:
 
 | Command | Output |
 | --- | --- |
 | `bun run build` | Production web app in `build/dist/`: static files for any web host. Datasets are paths (`/SDSS`), so the host must answer unknown paths with `index.html` (the Pages workflow copies it to `404.html`) |
-| `bun run widget` | Widget bundle in `seal_widget/static/` |
+| `bun run widget` | Widget bundle in `seal_widget/static/`. It is checked in, and `pip install` uses it as is, so rebuild and commit it after front-end changes |
 
-The widget still calls the Python analysis API ([`seal_widget/main.py`](seal_widget/main.py)), which does the same computations, so keep the two in step. To work on the widget, run `bun run widget` after front-end changes, then start `uv run jupyter lab` and run the [notebook example](#using-seal-in-a-notebook).
+The Python package only hands the widget its config and DataFrames, so front-end and analysis changes need no Python changes. To try the widget, run `bun run widget`, then start `uv run jupyter lab` and run the [notebook example](#using-seal-in-a-notebook).
 
 ### Repository layout
 
 | Path | What it is |
 | --- | --- |
 | `src/` | Front end shared by the web app and the widget |
-| `src/analysis/` | The web app's in-browser analysis: set summaries, neighborhoods and set comparisons |
-| `seal_widget/` | Python package: the anywidget wrapper (`__init__.py`) and the analysis API the widget uses (`main.py`) |
+| `src/analysis/` | Set summaries, neighborhoods and set comparisons, for the web app and the widget |
+| `seal_widget/` | Python package: the anywidget wrapper (`__init__.py`), its built front end (`static/`) and the paper's preprocessing scripts (`scripts.py` and others) |
 | `notebooks/` | Preprocessing and analysis notebooks from the paper |
 | `.github/workflows/pages.yml` | Builds the web app and publishes it to GitHub Pages, which serves sealvis.com, on every push to `main` |
 

@@ -1,8 +1,7 @@
 import importlib.metadata
+import io
 import pathlib
-import subprocess
-import threading
-from urllib.parse import urlparse
+import warnings
 
 import anywidget
 import traitlets
@@ -14,47 +13,49 @@ except importlib.metadata.PackageNotFoundError:
     __version__ = "unknown"
 
 
-def _is_hosted(url):
-    """Whether the browser can download this file itself: an http(s) URL on another machine."""
-    if not isinstance(url, str):
-        return False
-    parsed = urlparse(url)
-    return parsed.scheme in ("http", "https") and parsed.hostname not in ("localhost", "127.0.0.1", "0.0.0.0", "::1")
+def _csv(df):
+    return None if df is None else df.to_csv(index=False).encode()
+
+
+def _parquet(df):
+    if df is None:
+        return None
+    buffer = io.BytesIO()
+    df.to_parquet(buffer, index=False)
+    return buffer.getvalue()
 
 
 class Seal(anywidget.AnyWidget):
-    """Seal widget"""
+    """SEAL in a notebook: the web app's front end, analysis included.
 
-    build_dir = pathlib.Path(__file__).parents[1] / "seal_widget" / "static"
-    _esm = build_dir / "index.js"
-    _css = build_dir / "index.css"
+    config names the dataset's files (see the README). Instead of reading the cell
+    table and SHAP values from the config's URLs, the widget can take pandas
+    DataFrames: df, one row per cell (in place of csvUrl and parquetUrl), and
+    shap, one row per row of df (in place of shapUrl). They are sent to the
+    browser, which computes everything, as it does for the web app.
+    """
+
+    _esm = pathlib.Path(__file__).parent / "static" / "index.js"
+    _css = pathlib.Path(__file__).parent / "static" / "index.css"
     value = traitlets.Int(0).tag(sync=True)
     config = traitlets.Dict().tag(sync=True)
-    server_url = traitlets.Unicode("http://localhost:8181").tag(sync=True)
+    # The DataFrames as files: the cells as CSV for the views and as Parquet for
+    # the analysis, the SHAP values as Parquet.
+    cells_csv = traitlets.Bytes(None, allow_none=True).tag(sync=True)
+    cells_parquet = traitlets.Bytes(None, allow_none=True).tag(sync=True)
+    shap_parquet = traitlets.Bytes(None, allow_none=True).tag(sync=True)
 
-    def __init__(self, df, config, server_url="http://localhost:8181", **kwargs):
-        super().__init__(**kwargs)
-        self.df = df
-        self.config = config
-        # With no DataFrame, and the cell table and SHAP values at public URLs (like
-        # the demo datasets on S3), the browser computes the set summaries itself, as
-        # the web app does. No server is started, so this also works in Colab, where
-        # the browser can't reach a server running next to the kernel.
-        if df is None and _is_hosted(config.get("parquetUrl")) and _is_hosted(config.get("shapUrl")):
-            self.server_url = ""
-            return
-        # Otherwise start the FastAPI server in a separate thread.
-        self.server_url = server_url
-        print("Starting server", server_url)
-        self.server_thread = threading.Thread(target=self._start_server, daemon=True)
-        self.server_thread.start()
-
-    def _start_server(self):
-        # Import and run the FastAPI server
-        from seal_widget.main import app, load_dataset
-        import uvicorn
-
-        if self.df is not None:
-            # Serve the DataFrame, with the config's SHAP values, under its dataset ID.
-            load_dataset(self.config.get("datasetId"), df=self.df, shap_path=self.config.get("shapUrl"))
-        uvicorn.run(app, host="localhost", port=8181)
+    def __init__(self, df=None, config=None, shap=None, **kwargs):
+        if config is None:
+            raise TypeError("Seal() needs a config; see the README's notebook example")
+        if shap is not None and df is not None and len(shap) != len(df):
+            raise ValueError(f"shap has {len(shap)} rows but df has {len(df)}: it needs one row per cell, in df's order")
+        if df is not None and shap is None and "shapUrl" not in config:
+            warnings.warn("Seal: no shap DataFrame or shapUrl, so there will be no set summaries", stacklevel=2)
+        super().__init__(
+            config=config,
+            cells_csv=_csv(df),
+            cells_parquet=_parquet(df),
+            shap_parquet=_parquet(shap),
+            **kwargs,
+        )

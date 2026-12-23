@@ -88,8 +88,6 @@ const useStore = create((set) => ({
     setMaxRelativeOccurance: (occurance) => set({ maxRelativeOccurance: occurance }),
     currentDataset: null,
     setDataset: (datasetId) => set({ currentDataset: datasetId }),
-    serverUrl: null,
-    setServerUrl: (url) => set({ serverUrl: url }),
     backgroundColorWhite: null,
     setBackgroundColorWhite: (color) => set({ backgroundColorWhite: color }),
     showPoints: false,

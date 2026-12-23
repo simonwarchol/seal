@@ -27,7 +27,6 @@ import { SpotlightSubscriber } from "./spotlight/SpotlightSubscriber";
 function Viewer({ value, setValue, height, config, width }) {
   const [windowHeight, setWindowHeight] = useState(window.innerHeight);
   const datasetId = useStore((state) => state.datasetId);
-  const serverUrl = useStore((state) => state.serverUrl);
   const setInitialChannels = useStore((state) => state.setInitialChannels);
 
   useEffect(() => {
@@ -149,14 +148,33 @@ function Viewer({ value, setValue, height, config, width }) {
     return config || getDatasetConfig(datasetId);
   }, [config, datasetId]);
 
-  // Without an analysis server, selections are summarized in the browser:
-  // start downloading the tables now.
+  // Set summaries are computed in the browser (src/analysis/): start loading
+  // the dataset's cell table and SHAP values now.
   useEffect(() => {
-    if (!datasetId || serverUrl) return;
+    if (!datasetId) return;
     preloadDataset(datasetId, dataset).catch((error) => {
       console.warn("Selection summaries are unavailable:", error.message);
     });
-  }, [datasetId, dataset, serverUrl]);
+  }, [datasetId, dataset]);
+
+  // The embedding's density contours, if the dataset has a contour.json.
+  const setContours = useStore((state) => state.setContours);
+  const contourUrl = dataset?.contourUrl;
+  useEffect(() => {
+    setContours(null);
+    if (!contourUrl) return;
+    let current = true;
+    fetch(contourUrl)
+      .then((response) => {
+        if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+        return response.json();
+      })
+      .then((contours) => current && setContours(contours))
+      .catch((error) => console.warn(`Contours unavailable (${contourUrl}):`, error.message));
+    return () => {
+      current = false;
+    };
+  }, [contourUrl, setContours]);
   // console.log('dataset', dataset);
 
   // Set initial channels from dataset config  

@@ -2,13 +2,13 @@ import { polygonArea, polygonHull } from "d3";
 import Flatbush from "flatbush";
 import { emptyHistogram, histogram, nanMean, sampleIndices } from "./stats.js";
 
-// In-browser versions of the server's /selection, /neighborhood and
-// /set-compare endpoints (seal_widget/main.py). They return the same JSON
-// shapes, so the views work with either.
+// Set summaries, neighborhoods and set comparisons. They were first written in
+// Python for the paper (seal_widget/main.py, removed in favor of this code) and
+// return the JSON shapes the views expect.
 
 const MAX_PLOTTED_POINTS = 500;
 
-// Ids arrive as 12, [12, ...] or [[12, ...], ...], like the server's parse_id.
+// Ids arrive as 12, [12, ...] or [[12, ...], ...].
 export function parseId(id) {
   return Array.isArray(id) ? parseId(id[0]) : Number(id);
 }
@@ -23,8 +23,8 @@ function rowsOf(dataset, ids) {
   return rows;
 }
 
-// The server stores the convex hull (scipy ConvexHull) under "concave_hull".
-// It failed on fewer than three points or a flat hull; here the hull is null.
+// The views read the convex hull under "concave_hull". With fewer than three
+// points, or a flat hull, the hull is null.
 function hullSummary(points) {
   const hull = points.length >= 3 ? polygonHull(points) : null;
   const area = hull ? Math.abs(polygonArea(hull)) : 0;
@@ -42,7 +42,7 @@ function hullSummary(points) {
   };
 }
 
-// Port of process_selection(): feature importance and occurrence of a set of cells.
+// Feature importance and occurrence of a set of cells.
 export function summarizeSelection(dataset, ids) {
   const rows = rowsOf(dataset, ids);
   if (rows.length === 0) {
@@ -117,7 +117,7 @@ function nearestNeighborIndex(dataset, space) {
   return dataset.indexes[space];
 }
 
-// Port of /neighborhood: the `knn` nearest cells to each selected cell (or every
+// Neighborhood of a selection: the `knn` nearest cells to each selected cell (or every
 // cell within `radius`), without the selection itself, summarized.
 export function findNeighborhood(dataset, { set, mode = "knn", knn, radius, coordinate_space }) {
   const ids = set.map(parseId);
@@ -132,7 +132,7 @@ export function findNeighborhood(dataset, { set, mode = "knn", knn, radius, coor
     const x = xs[row];
     const y = ys[row];
     if (mode === "knn") {
-      // The nearest hit is the cell itself; the server dropped it the same way.
+      // The nearest hit is the cell itself, so it is skipped.
       const hits = index.neighbors(x, y, k + 1);
       for (let i = 1; i < hits.length; i++) neighborRows.add(hits[i]);
     } else {
@@ -156,7 +156,7 @@ export function findNeighborhood(dataset, { set, mode = "knn", knn, radius, coor
 
 const ascending = (values) => values.sort((a, b) => a - b);
 
-// Port of /set-compare: set operations between two selections, each summarized.
+// Set operations between two selections, each summarized.
 export function compareSets(dataset, { sets }) {
   const a = sets[0].selection_ids.map(parseId);
   const b = sets[1].selection_ids.map(parseId);
@@ -171,7 +171,6 @@ export function compareSets(dataset, { sets }) {
   const inUnion = new Set(union);
   const complement = ascending([...new Set(dataset.cellIds)].filter((id) => !inUnion.has(id)));
 
-  // Same operations, keys and conditions as the server.
   const operations = {};
   const add = (name, ids) => {
     operations[name] = { count: ids.length, data: summarizeSelection(dataset, ids) };

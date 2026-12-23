@@ -2,71 +2,47 @@ import { getDatasetConfig } from "../config/datasets.js";
 import { compareSets, findNeighborhood, parseId, summarizeSelection } from "./compute.js";
 import { loadDataset } from "./dataset.js";
 
-// Set summaries, neighborhoods and set comparisons. When the Jupyter widget
-// passes a `serverUrl` (it was given a DataFrame), they come from its Python
-// server (seal_widget/main.py); otherwise they are computed in the browser from
-// the dataset's cell table and SHAP values.
+// Set summaries, neighborhoods and set comparisons, computed in the browser from
+// a dataset's cell table and SHAP values. This is SEAL's only implementation of
+// them: the web app and the Jupyter widget both run it, and neither has a server.
 
-// The table files of datasets whose config names them, such as the widget's.
-const tableUrls = new Map();
+// Where each dataset's two tables come from, as its config gives them (see
+// preloadDataset).
+const sources = new Map();
 
-function tablesFor(datasetId) {
-  return loadDataset(tableUrls.get(datasetId) || getDatasetConfig(datasetId));
+// A config gives the tables as URLs (parquetUrl, shapUrl) or, when DataFrames
+// were passed to the widget, as the Parquet files' bytes (parquetData, shapData).
+function sourcesOf(config) {
+  return {
+    table: config?.parquetData ?? config?.parquetUrl,
+    shap: config?.shapData ?? config?.shapUrl,
+  };
 }
 
-// Starts downloading a dataset's tables so the first selection is quick. They
-// are read from the config's `parquetUrl` and `shapUrl` when it has them, and
-// from the dataset's seal-vis folder otherwise.
-export function preloadDataset(datasetId, config) {
-  if (config?.parquetUrl && config?.shapUrl) {
-    tableUrls.set(datasetId, { parquetUrl: config.parquetUrl, shapUrl: config.shapUrl });
+function tablesFor(datasetId) {
+  // Until Viewer has registered the config, a hosted dataset's own files.
+  const { table, shap } = sources.get(datasetId) ?? sourcesOf(getDatasetConfig(datasetId));
+  if (!table || !shap) {
+    return Promise.reject(new Error("the config gives no cell table and SHAP values (parquetUrl and shapUrl, or the widget's df and shap)"));
   }
+  return loadDataset({ table, shap });
+}
+
+// Registers a dataset's config and starts loading its tables, so the first
+// selection is quick.
+export function preloadDataset(datasetId, config) {
+  sources.set(datasetId, sourcesOf(config));
   return tablesFor(datasetId);
 }
 
-// The widget's server can take a few minutes to start the first time it runs
-// (Python compiles and caches its modules), so requests keep trying until then.
-const SERVER_RETRY_MS = 2000;
-const SERVER_WAIT_MS = 5 * 60 * 1000;
-
-async function callServer(serverUrl, endpoint, datasetId, body) {
-  const url = `${serverUrl}/${endpoint}/${datasetId}`;
-  const giveUpAt = Date.now() + SERVER_WAIT_MS;
-  let response;
-  for (;;) {
-    try {
-      response = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      break;
-    } catch (error) {
-      // fetch rejects when it can't reach the server at all.
-      if (Date.now() >= giveUpAt) {
-        throw new Error(`Could not reach the analysis server at ${serverUrl} (${error.message})`);
-      }
-      await new Promise((resolve) => setTimeout(resolve, SERVER_RETRY_MS));
-    }
-  }
-  if (!response.ok) {
-    throw new Error(`${endpoint} request failed (${response.status} ${response.statusText})`);
-  }
-  const { data } = await response.json();
-  return data;
-}
-
-export async function requestSelection({ datasetId, serverUrl, body }) {
-  if (serverUrl) return callServer(serverUrl, "selection", datasetId, body);
+export async function requestSelection({ datasetId, body }) {
   return summarizeSelection(await tablesFor(datasetId), body.set.map(parseId));
 }
 
-export async function requestNeighborhood({ datasetId, serverUrl, body }) {
-  if (serverUrl) return callServer(serverUrl, "neighborhood", datasetId, body);
+export async function requestNeighborhood({ datasetId, body }) {
   return findNeighborhood(await tablesFor(datasetId), body);
 }
 
-export async function requestSetCompare({ datasetId, serverUrl, body }) {
-  if (serverUrl) return callServer(serverUrl, "set-compare", datasetId, body);
+export async function requestSetCompare({ datasetId, body }) {
   return compareSets(await tablesFor(datasetId), body);
 }

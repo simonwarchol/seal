@@ -2491,45 +2491,12 @@ export function SpotlightSubscriber(props) {
   const neighborhoodKnn = useStore((state) => state.neighborhoodKnn);
   const neighborhoodRadius = useStore((state) => state.neighborhoodRadius);
   const datasetId = useStore((state) => state.datasetId)
-  const serverUrl = useStore((state) => state.serverUrl);
   const showPoints = useStore((state) => state.showPoints);
 
 
+  // Loaded by Viewer from the dataset's contourUrl.
   const contours = useStore((state) => state.contours)
-  const setContours = useStore((state) => state.setContours)
   const showContours = useStore((state) => state.showContours)
-  const [isLoadingContours, setIsLoadingContours] = useState(false);
-  const [contoursError, setContoursError] = useState(null);
-
-  useEffect(() => {
-    const fetchContours = async () => {
-      if (!dataset) {
-        setContours(null);
-        return;
-      }
-
-      setIsLoadingContours(true);
-      setContoursError(null);
-
-      try {
-        const contoursUrl = `https://seal-vis.s3.us-east-1.amazonaws.com/${datasetId}/contour.json`;
-        const response = await fetch(contoursUrl);
-        if (!response.ok) {
-          throw new Error(`Failed to fetch contours: ${response.statusText}`);
-        }
-        const contoursData = await response.json();
-        setContours(contoursData);
-      } catch (error) {
-        console.error('Error fetching contours:', error);
-        setContoursError(error.message);
-        setContours(null);
-      } finally {
-        setIsLoadingContours(false);
-      }
-    };
-
-    fetchContours();
-  }, [dataset, setContours]);
 
   const reverseLocationsIndex = useMemo(() => {
     return obsLocationsIndex?.reduce((acc, val, i) => {
@@ -2645,7 +2612,6 @@ export function SpotlightSubscriber(props) {
 
       return requestNeighborhood({
         datasetId,
-        serverUrl,
         body: {
           name: path[0] + ' Neighbors',
           path: path,
@@ -2661,7 +2627,7 @@ export function SpotlightSubscriber(props) {
 
   }, [mergedCellSets, cellSetColor,
     setCellSetSelection, setAdditionalCellSets, setCellSetColor,
-    setCellColorEncoding, serverUrl, neighborhoodMode, neighborhoodKnn, neighborhoodRadius])
+    setCellColorEncoding, neighborhoodMode, neighborhoodKnn, neighborhoodRadius])
 
 
 
@@ -2686,7 +2652,6 @@ export function SpotlightSubscriber(props) {
       try {
         const selectionData = await requestSelection({
           datasetId,
-          serverUrl,
           body: { ...setSelection, path },
         });
         return {
@@ -2745,7 +2710,7 @@ export function SpotlightSubscriber(props) {
     };
 
     fetchAllSelectionData();
-  }, [cellSetSelection, additionalCellSets, cellSets, selectionPath, serverUrl, setIsLoadingSelectionData]);
+  }, [cellSetSelection, additionalCellSets, cellSets, selectionPath, setIsLoadingSelectionData]);
 
   const setCellSelectionProp = useCallback(
     (v) => {

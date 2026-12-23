@@ -1023473,10 +1023473,6 @@ const store_useStore = react_create((set)=>({
         setDataset: (datasetId)=>set({
                 currentDataset: datasetId
             }),
-        serverUrl: null,
-        setServerUrl: (url)=>set({
-                serverUrl: url
-            }),
         backgroundColorWhite: null,
         setBackgroundColorWhite: (color)=>set({
                 backgroundColorWhite: color
@@ -1030360,7 +1030356,7 @@ function hilbert(x, y) {
 }
 
 ;// CONCATENATED MODULE: ./src/analysis/stats.js
-// Numeric helpers matching what the Python server computed with pandas/numpy.
+// Numeric helpers that match pandas and numpy, which the paper's analysis used.
 // Mean that skips NaN, like pandas. `rows` limits it to those row numbers.
 function nanMean(values, rows) {
     const n = rows ? rows.length : values.length;
@@ -1030392,7 +1030388,7 @@ function nanExtent(values) {
         NaN
     ];
 }
-// What the server returned when a feature has no spread to plot.
+// The histogram for a feature with no spread to plot.
 function emptyHistogram() {
     let binCount = arguments.length > 0 && arguments[0] !== void 0 ? arguments[0] : 20;
     return {
@@ -1030478,11 +1030474,11 @@ function mulberry32(seed) {
 
 
 
-// In-browser versions of the server's /selection, /neighborhood and
-// /set-compare endpoints (seal_widget/main.py). They return the same JSON
-// shapes, so the views work with either.
+// Set summaries, neighborhoods and set comparisons. They were first written in
+// Python for the paper (seal_widget/main.py, removed in favor of this code) and
+// return the JSON shapes the views expect.
 const MAX_PLOTTED_POINTS = 500;
-// Ids arrive as 12, [12, ...] or [[12, ...], ...], like the server's parse_id.
+// Ids arrive as 12, [12, ...] or [[12, ...], ...].
 function parseId(id) {
     return Array.isArray(id) ? parseId(id[0]) : Number(id);
 }
@@ -1030495,8 +1030491,8 @@ function rowsOf(dataset, ids) {
     }
     return rows;
 }
-// The server stores the convex hull (scipy ConvexHull) under "concave_hull".
-// It failed on fewer than three points or a flat hull; here the hull is null.
+// The views read the convex hull under "concave_hull". With fewer than three
+// points, or a flat hull, the hull is null.
 function hullSummary(points) {
     const hull = points.length >= 3 ? src_hull(points) : null;
     const area = hull ? Math.abs(src_area(hull)) : 0;
@@ -1030522,7 +1030518,7 @@ function hullSummary(points) {
         ]
     };
 }
-// Port of process_selection(): feature importance and occurrence of a set of cells.
+// Feature importance and occurrence of a set of cells.
 function summarizeSelection(dataset, ids) {
     const rows = rowsOf(dataset, ids);
     if (rows.length === 0) {
@@ -1030604,7 +1030600,7 @@ function nearestNeighborIndex(dataset, space) {
     }
     return dataset.indexes[space];
 }
-// Port of /neighborhood: the `knn` nearest cells to each selected cell (or every
+// Neighborhood of a selection: the `knn` nearest cells to each selected cell (or every
 // cell within `radius`), without the selection itself, summarized.
 function findNeighborhood(dataset, param) {
     let { set, mode = "knn", knn, radius, coordinate_space } = param;
@@ -1030619,7 +1030615,7 @@ function findNeighborhood(dataset, param) {
         const x = xs[row];
         const y = ys[row];
         if (mode === "knn") {
-            // The nearest hit is the cell itself; the server dropped it the same way.
+            // The nearest hit is the cell itself, so it is skipped.
             const hits = index.neighbors(x, y, k + 1);
             for(let i = 1; i < hits.length; i++)neighborRows.add(hits[i]);
         } else {
@@ -1030642,7 +1030638,7 @@ function findNeighborhood(dataset, param) {
     return summarizeSelection(dataset, neighborIds);
 }
 const compute_ascending = (values)=>values.sort((a, b)=>a - b);
-// Port of /set-compare: set operations between two selections, each summarized.
+// Set operations between two selections, each summarized.
 function compareSets(dataset, param) {
     let { sets } = param;
     const a = sets[0].selection_ids.map(parseId);
@@ -1030672,7 +1030668,6 @@ function compareSets(dataset, param) {
     const complement = compute_ascending([
         ...new Set(dataset.cellIds)
     ].filter((id)=>!inUnion.has(id)));
-    // Same operations, keys and conditions as the server.
     const operations = {};
     const add = (name, ids)=>{
         operations[name] = {
@@ -1036540,7 +1036535,9 @@ function parquetReadObjects(options) {
 
 
 // Loads a dataset's per-cell table (df.parquet) and SHAP values (shap.parquet)
-// into typed arrays, once per dataset.
+// into typed arrays, once per dataset. Each table comes from a source: the URL
+// of its Parquet file or, for a DataFrame passed to the Jupyter widget, the
+// file's bytes (an ArrayBuffer).
 // Larger files are refused instead of downloaded. The demo datasets are a few
 // MB.
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
@@ -1036552,27 +1036549,29 @@ const POSITION_COLUMNS = [
     "UMAP_Y"
 ];
 const SUBSAMPLE_SIZE = 1000;
+// Loads, by table source and then SHAP source.
 const dataset_loaded = new Map();
 function loadDataset(param) {
-    let { parquetUrl, shapUrl } = param;
-    const key = `${parquetUrl} ${shapUrl}`;
-    if (!dataset_loaded.has(key)) {
-        const loading = readDataset(parquetUrl, shapUrl);
+    let { table, shap } = param;
+    if (!dataset_loaded.has(table)) dataset_loaded.set(table, new Map());
+    const byShap = dataset_loaded.get(table);
+    if (!byShap.has(shap)) {
+        const loading = readDataset(table, shap);
         // Forget a failed load so the next request tries again.
-        loading.catch(()=>dataset_loaded.delete(key));
-        dataset_loaded.set(key, loading);
+        loading.catch(()=>byShap.delete(shap));
+        byShap.set(shap, loading);
     }
-    return dataset_loaded.get(key);
+    return byShap.get(shap);
 }
-async function readDataset(parquetUrl, shapUrl) {
+async function readDataset(tableSource, shapSource) {
     // One controller for both downloads, so a refused file stops the other one too.
     const controller = new AbortController();
     let tableFile;
     let shapFile;
     try {
         [tableFile, shapFile] = await Promise.all([
-            fetchFile(parquetUrl, controller),
-            fetchFile(shapUrl, controller)
+            readSource(tableSource, controller),
+            readSource(shapSource, controller)
         ]);
     } catch (error) {
         controller.abort();
@@ -1036582,7 +1036581,7 @@ async function readDataset(parquetUrl, shapUrl) {
     const shapMetadata = parquetMetadata(shapFile);
     const rowCount = Number(tableMetadata.num_rows);
     if (Number(shapMetadata.num_rows) !== rowCount) {
-        throw new Error(`${shapUrl} has ${shapMetadata.num_rows} rows, but ${parquetUrl} has ${rowCount}`);
+        throw new Error(`${dataset_sourceName(shapSource, "shap")} has ${shapMetadata.num_rows} rows, but ${dataset_sourceName(tableSource, "df")} has ${rowCount}`);
     }
     // The features are the SHAP columns; df.parquet holds their raw values.
     const features = columnNames(shapMetadata);
@@ -1036595,7 +1036594,7 @@ async function readDataset(parquetUrl, shapUrl) {
     const available = new Set(columnNames(tableMetadata));
     const missing = tableColumns.filter((name)=>!available.has(name));
     if (missing.length > 0) {
-        throw new Error(`${parquetUrl} has no column ${missing.join(", ")}`);
+        throw new Error(`${dataset_sourceName(tableSource, "df")} has no column ${missing.join(", ")}`);
     }
     const [table, shap] = await Promise.all([
         dataset_readColumns(tableFile, tableMetadata, tableColumns),
@@ -1036605,7 +1036604,7 @@ async function readDataset(parquetUrl, shapUrl) {
             feature,
             table[feature]
         ]));
-    // Dataset-wide context returned with every selection, as the server did.
+    // Dataset-wide context returned with every selection.
     const summary = {
         embedding_ranges: [
             nanExtent(table.UMAP_X),
@@ -1036623,7 +1036622,7 @@ async function readDataset(parquetUrl, shapUrl) {
                 table.X_centroid[row],
                 table.Y_centroid[row]
             ]),
-        // The server averaged a fixed list of marker names; only the SHAP features are used.
+        // Averaged over the SHAP features only.
         global_mean_features: Object.fromEntries(features.map((feature)=>[
                 feature,
                 nanMean(featureValues[feature])
@@ -1036649,6 +1036648,13 @@ async function readDataset(parquetUrl, shapUrl) {
         // Nearest-neighbor indexes, built on first use (see compute.js).
         indexes: {}
     };
+}
+function readSource(source, controller) {
+    return typeof source === "string" ? fetchFile(source, controller) : source;
+}
+// argument: the widget's argument that gave the bytes (df or shap).
+function dataset_sourceName(source, argument) {
+    return typeof source === "string" ? source : `the widget's ${argument} DataFrame`;
 }
 // A plain GET of the whole file: the bucket's CORS rules allow GET but not HEAD,
 // so hyparquet's range-request reader can't learn the file size.
@@ -1036695,72 +1036701,47 @@ async function dataset_readColumns(file, metadata, names) {
 
 
 
-// Set summaries, neighborhoods and set comparisons. When the Jupyter widget
-// passes a `serverUrl` (it was given a DataFrame), they come from its Python
-// server (seal_widget/main.py); otherwise they are computed in the browser from
-// the dataset's cell table and SHAP values.
-// The table files of datasets whose config names them, such as the widget's.
-const tableUrls = new Map();
-function tablesFor(datasetId) {
-    return loadDataset(tableUrls.get(datasetId) || getDatasetConfig(datasetId));
+// Set summaries, neighborhoods and set comparisons, computed in the browser from
+// a dataset's cell table and SHAP values. This is SEAL's only implementation of
+// them: the web app and the Jupyter widget both run it, and neither has a server.
+// Where each dataset's two tables come from, as its config gives them (see
+// preloadDataset).
+const analysis_sources = new Map();
+// A config gives the tables as URLs (parquetUrl, shapUrl) or, when DataFrames
+// were passed to the widget, as the Parquet files' bytes (parquetData, shapData).
+function sourcesOf(config) {
+    return {
+        table: (config === null || config === void 0 ? void 0 : config.parquetData) ?? (config === null || config === void 0 ? void 0 : config.parquetUrl),
+        shap: (config === null || config === void 0 ? void 0 : config.shapData) ?? (config === null || config === void 0 ? void 0 : config.shapUrl)
+    };
 }
-// Starts downloading a dataset's tables so the first selection is quick. They
-// are read from the config's `parquetUrl` and `shapUrl` when it has them, and
-// from the dataset's seal-vis folder otherwise.
-function preloadDataset(datasetId, config) {
-    if ((config === null || config === void 0 ? void 0 : config.parquetUrl) && (config === null || config === void 0 ? void 0 : config.shapUrl)) {
-        tableUrls.set(datasetId, {
-            parquetUrl: config.parquetUrl,
-            shapUrl: config.shapUrl
-        });
+function tablesFor(datasetId) {
+    // Until Viewer has registered the config, a hosted dataset's own files.
+    const { table, shap } = analysis_sources.get(datasetId) ?? sourcesOf(getDatasetConfig(datasetId));
+    if (!table || !shap) {
+        return Promise.reject(new Error("the config gives no cell table and SHAP values (parquetUrl and shapUrl, or the widget's df and shap)"));
     }
+    return loadDataset({
+        table,
+        shap
+    });
+}
+// Registers a dataset's config and starts loading its tables, so the first
+// selection is quick.
+function preloadDataset(datasetId, config) {
+    analysis_sources.set(datasetId, sourcesOf(config));
     return tablesFor(datasetId);
 }
-// The widget's server can take a few minutes to start the first time it runs
-// (Python compiles and caches its modules), so requests keep trying until then.
-const SERVER_RETRY_MS = 2000;
-const SERVER_WAIT_MS = 5 * 60 * 1000;
-async function callServer(serverUrl, endpoint, datasetId, body) {
-    const url = `${serverUrl}/${endpoint}/${datasetId}`;
-    const giveUpAt = Date.now() + SERVER_WAIT_MS;
-    let response;
-    for(;;){
-        try {
-            response = await fetch(url, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify(body)
-            });
-            break;
-        } catch (error) {
-            // fetch rejects when it can't reach the server at all.
-            if (Date.now() >= giveUpAt) {
-                throw new Error(`Could not reach the analysis server at ${serverUrl} (${error.message})`);
-            }
-            await new Promise((resolve)=>setTimeout(resolve, SERVER_RETRY_MS));
-        }
-    }
-    if (!response.ok) {
-        throw new Error(`${endpoint} request failed (${response.status} ${response.statusText})`);
-    }
-    const { data } = await response.json();
-    return data;
-}
 async function requestSelection(param) {
-    let { datasetId, serverUrl, body } = param;
-    if (serverUrl) return callServer(serverUrl, "selection", datasetId, body);
+    let { datasetId, body } = param;
     return summarizeSelection(await tablesFor(datasetId), body.set.map(parseId));
 }
 async function requestNeighborhood(param) {
-    let { datasetId, serverUrl, body } = param;
-    if (serverUrl) return callServer(serverUrl, "neighborhood", datasetId, body);
+    let { datasetId, body } = param;
     return findNeighborhood(await tablesFor(datasetId), body);
 }
 async function requestSetCompare(param) {
-    let { datasetId, serverUrl, body } = param;
-    if (serverUrl) return callServer(serverUrl, "set-compare", datasetId, body);
+    let { datasetId, body } = param;
     return compareSets(await tablesFor(datasetId), body);
 }
 
@@ -1119602,7 +1119583,6 @@ function SelectionColumn(props) {
     const neighborhoodRadius = src_store((state_5)=>state_5.neighborhoodRadius);
     const neighborhoodCoordinateSpace = src_store((state_6)=>state_6.neighborhoodCoordinateSpace);
     const datasetId = src_store((state_7)=>state_7.datasetId);
-    const serverUrl = src_store((state_8)=>state_8.serverUrl);
     (0,react.useEffect)(()=>{
         const getNeighborhoodData = async ()=>{
             try {
@@ -1119610,7 +1119590,6 @@ function SelectionColumn(props) {
                 if (!(props === null || props === void 0 ? void 0 : (_props_setFeature = props.setFeature) === null || _props_setFeature === void 0 ? void 0 : _props_setFeature.selection_ids) || !((_props_selection = props.selection) === null || _props_selection === void 0 ? void 0 : _props_selection.path)) return;
                 const data = await requestNeighborhood({
                     datasetId,
-                    serverUrl,
                     body: {
                         name: props.selection.path[0] + ' Neighbors',
                         path: props.selection.path,
@@ -1119638,7 +1119617,6 @@ function SelectionColumn(props) {
         showNeighborhood,
         props.setFeature,
         props.selection,
-        serverUrl,
         datasetId,
         neighborhoodMode,
         neighborhoodKnn,
@@ -1119706,7 +1119684,7 @@ function SelectionColumnChild(t0) {
     const opacity = t1 === undefined ? 1 : t1;
     const borderColor = t2 === undefined ? "#333333" : t2;
     const showNeighborhood = t3 === undefined ? false : t3;
-    const setShowNeighborhood = t4 === undefined ? _temp12 : t4;
+    const setShowNeighborhood = t4 === undefined ? _temp11 : t4;
     const isNeighborhood = t5 === undefined ? false : t5;
     const columnRef = (0,react.useRef)(null);
     const [columnWidth, setColumnWidth] = (0,react.useState)(PLOT_SIZE * 2);
@@ -1120117,7 +1120095,7 @@ function SelectionColumnChild(t0) {
     }
     return t31;
 }
-function _temp12() {}
+function _temp11() {}
 /* ESM default export */ const selectionSummary_SelectionColumn = (SelectionColumn);
 
 ;// CONCATENATED MODULE: ./src/views/selectionSummary/SelectionSummary.jsx
@@ -1120302,8 +1120280,7 @@ function SelectionSummary(param) {
         }
     };
     const [comparisonResults, setComparisonResults] = (0,react.useState)(null);
-    const serverUrl = src_store((state_6)=>state_6.serverUrl);
-    const datasetId = src_store((state_7)=>state_7.datasetId);
+    const datasetId = src_store((state_6)=>state_6.datasetId);
     (0,react.useEffect)(()=>{
         console.log('comparisonResults', comparisonResults);
     }, [
@@ -1120319,7 +1120296,6 @@ function SelectionSummary(param) {
             try {
                 const comparison = await requestSetCompare({
                     datasetId,
-                    serverUrl,
                     body: {
                         sets: [
                             {
@@ -1120360,7 +1120336,6 @@ function SelectionSummary(param) {
     }, [
         compareSelections,
         cellSets,
-        serverUrl,
         datasetId
     ]); // Clear comparison results and selections when exiting compare mode
     (0,react.useEffect)(()=>{
@@ -1218657,42 +1218632,9 @@ function SpotlightSubscriber(props) {
     const neighborhoodKnn = src_store((state)=>state.neighborhoodKnn);
     const neighborhoodRadius = src_store((state)=>state.neighborhoodRadius);
     const datasetId = src_store((state)=>state.datasetId);
-    const serverUrl = src_store((state)=>state.serverUrl);
-    const showPoints = src_store((state)=>state.showPoints);
+    const showPoints = src_store((state)=>state.showPoints); // Loaded by Viewer from the dataset's contourUrl.
     const contours = src_store((state)=>state.contours);
-    const setContours = src_store((state)=>state.setContours);
     const showContours = src_store((state)=>state.showContours);
-    const [isLoadingContours, setIsLoadingContours] = (0,react.useState)(false);
-    const [contoursError, setContoursError] = (0,react.useState)(null);
-    (0,react.useEffect)(()=>{
-        const fetchContours = async ()=>{
-            if (!dataset) {
-                setContours(null);
-                return;
-            }
-            setIsLoadingContours(true);
-            setContoursError(null);
-            try {
-                const contoursUrl = `https://seal-vis.s3.us-east-1.amazonaws.com/${datasetId}/contour.json`;
-                const response = await fetch(contoursUrl);
-                if (!response.ok) {
-                    throw new Error(`Failed to fetch contours: ${response.statusText}`);
-                }
-                const contoursData = await response.json();
-                setContours(contoursData);
-            } catch (error) {
-                console.error('Error fetching contours:', error);
-                setContoursError(error.message);
-                setContours(null);
-            } finally{
-                setIsLoadingContours(false);
-            }
-        };
-        fetchContours();
-    }, [
-        dataset,
-        setContours
-    ]);
     const reverseLocationsIndex = (0,react.useMemo)(()=>{
         return obsLocationsIndex === null || obsLocationsIndex === void 0 ? void 0 : obsLocationsIndex.reduce((acc, val, i)=>{
             acc[val] = i;
@@ -1218787,7 +1218729,6 @@ function SpotlightSubscriber(props) {
             const neighborhoodCoordinateSpace = src_store.getState().neighborhoodCoordinateSpace;
             return requestNeighborhood({
                 datasetId,
-                serverUrl,
                 body: {
                     name: path[0] + ' Neighbors',
                     path: path,
@@ -1218809,7 +1218750,6 @@ function SpotlightSubscriber(props) {
         setAdditionalCellSets,
         setCellSetColor,
         setCellColorEncoding,
-        serverUrl,
         neighborhoodMode,
         neighborhoodKnn,
         neighborhoodRadius
@@ -1218825,7 +1218765,6 @@ function SpotlightSubscriber(props) {
             try {
                 const selectionData = await requestSelection({
                     datasetId,
-                    serverUrl,
                     body: {
                         ...setSelection,
                         path
@@ -1218888,7 +1218827,6 @@ function SpotlightSubscriber(props) {
         additionalCellSets,
         cellSets,
         selectionPath,
-        serverUrl,
         setIsLoadingSelectionData
     ]);
     const setCellSelectionProp = (0,react.useCallback)((v)=>{
@@ -1219307,8 +1219245,7 @@ function Viewer_Viewer(param) {
     let { value, setValue, height, config, width } = param;
     const [windowHeight, setWindowHeight] = (0,react.useState)(window.innerHeight);
     const datasetId = src_store((state)=>state.datasetId);
-    const serverUrl = src_store((state_0)=>state_0.serverUrl);
-    const setInitialChannels = src_store((state_1)=>state_1.setInitialChannels);
+    const setInitialChannels = src_store((state_0)=>state_0.setInitialChannels);
     (0,react.useEffect)(()=>{
         const handleResize = ()=>{
             setWindowHeight(window.innerHeight);
@@ -1219419,17 +1219356,33 @@ function Viewer_Viewer(param) {
     }, [
         config,
         datasetId
-    ]); // Without an analysis server, selections are summarized in the browser:
-    // start downloading the tables now.
+    ]); // Set summaries are computed in the browser (src/analysis/): start loading
+    // the dataset's cell table and SHAP values now.
     (0,react.useEffect)(()=>{
-        if (!datasetId || serverUrl) return;
+        if (!datasetId) return;
         preloadDataset(datasetId, dataset).catch((error)=>{
             console.warn("Selection summaries are unavailable:", error.message);
         });
     }, [
         datasetId,
-        dataset,
-        serverUrl
+        dataset
+    ]); // The embedding's density contours, if the dataset has a contour.json.
+    const setContours = src_store((state_1)=>state_1.setContours);
+    const contourUrl = dataset === null || dataset === void 0 ? void 0 : dataset.contourUrl;
+    (0,react.useEffect)(()=>{
+        setContours(null);
+        if (!contourUrl) return;
+        let current = true;
+        fetch(contourUrl).then((response)=>{
+            if (!response.ok) throw new Error(`${response.status} ${response.statusText}`);
+            return response.json();
+        }).then((contours)=>current && setContours(contours)).catch((error_0)=>console.warn(`Contours unavailable (${contourUrl}):`, error_0.message));
+        return ()=>{
+            current = false;
+        };
+    }, [
+        contourUrl,
+        setContours
     ]); // console.log('dataset', dataset);
     // Set initial channels from dataset config  
     (0,react.useEffect)(()=>{
@@ -1219600,7 +1219553,7 @@ function VersionFooter() {
     const $ = (0,react_compiler_runtime_dist.c)(2);
     let t0;
     if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-        t0 = "12/23 13:49" || 0;
+        t0 = "12/23 16:44" || 0;
         $[0] = t0;
     } else {
         t0 = $[0];
@@ -1220558,8 +1220511,8 @@ const Toolbar_Toolbar = ()=>{
     const setTitleFontSize = src_store(Toolbar_temp8);
     src_store(Toolbar_temp9);
     src_store(Toolbar_temp10);
-    src_store(_temp11);
-    src_store(Toolbar_temp12);
+    src_store(Toolbar_temp11);
+    src_store(_temp12);
     const neighborhoodMode = src_store(_temp13);
     const setNeighborhoodMode = src_store(_temp14);
     const neighborhoodKnn = src_store(_temp15);
@@ -1221116,10 +1221069,10 @@ function Toolbar_temp9(state_7) {
 function Toolbar_temp10(state_8) {
     return state_8.setCompareMode;
 }
-function _temp11(state_9) {
+function Toolbar_temp11(state_9) {
     return state_9.neighborhoodPointerMode;
 }
-function Toolbar_temp12(state_10) {
+function _temp12(state_10) {
     return state_10.setNeighborhoodPointerMode;
 }
 function _temp13(state_11) {
@@ -1221326,21 +1221279,51 @@ function createRender(Widget) {
 
 
 
-
-
+ // DataFrames passed to the Python widget arrive as file bytes (DataViews): the
+// cells as CSV for the views and as Parquet for the analysis, the SHAP values as
+// Parquet. They take the place of the config's csvUrl, parquetUrl and shapUrl.
+function widget_toArrayBuffer(view) {
+    return view.buffer.slice(view.byteOffset, view.byteOffset + view.byteLength);
+}
 const widget_render = createRender(()=>{
     const [value, setValue] = useModelState("value");
-    const [config, setConfig] = useModelState("config");
-    const [server_url, set_server_url] = useModelState("server_url");
-    console.log("server_url", server_url);
-    const setServerUrl = src_store((state)=>state.setServerUrl);
-    setServerUrl(server_url);
+    const [config] = useModelState("config");
+    const [cellsCsv] = useModelState("cells_csv");
+    const [cellsParquet] = useModelState("cells_parquet");
+    const [shapParquet] = useModelState("shap_parquet");
+    const csvUrl = (0,react.useMemo)(()=>cellsCsv ? URL.createObjectURL(new Blob([
+            cellsCsv
+        ], {
+            type: "text/csv"
+        })) : null, [
+        cellsCsv
+    ]);
+    (0,react.useEffect)(()=>()=>csvUrl && URL.revokeObjectURL(csvUrl), [
+        csvUrl
+    ]);
+    const dataset = (0,react.useMemo)(()=>({
+            ...config,
+            ...csvUrl && {
+                csvUrl
+            },
+            ...cellsParquet && {
+                parquetData: widget_toArrayBuffer(cellsParquet)
+            },
+            ...shapParquet && {
+                shapData: widget_toArrayBuffer(shapParquet)
+            }
+        }), [
+        config,
+        csvUrl,
+        cellsParquet,
+        shapParquet
+    ]);
     return /*#__PURE__*/ (0,jsx_runtime.jsx)("div", {
         id: "widget",
         children: /*#__PURE__*/ (0,jsx_runtime.jsx)(Seal, {
             value: value,
             setValue: setValue,
-            config: config,
+            config: dataset,
             isWidget: true,
             height: 600
         })

@@ -22,14 +22,12 @@ function SelectionColumn(props) {
     const neighborhoodCoordinateSpace = useStore((state) => state.neighborhoodCoordinateSpace);
     const datasetId = useStore((state) => state.datasetId)
 
-    const serverUrl = useStore((state) => state.serverUrl);
     useEffect(() => {
         const getNeighborhoodData = async () => {
             try {
                 if (!props?.setFeature?.selection_ids || !props.selection?.path) return;
                 const data = await requestNeighborhood({
                     datasetId,
-                    serverUrl,
                     body: {
                         name: props.selection.path[0] + ' Neighbors',
                         path: props.selection.path,
@@ -52,7 +50,7 @@ function SelectionColumn(props) {
         } else {
             setNeighborhoodData(null);
         }
-    }, [showNeighborhood, props.setFeature, props.selection, serverUrl, datasetId, neighborhoodMode, neighborhoodKnn, neighborhoodRadius, neighborhoodCoordinateSpace]);
+    }, [showNeighborhood, props.setFeature, props.selection, datasetId, neighborhoodMode, neighborhoodKnn, neighborhoodRadius, neighborhoodCoordinateSpace]);
 
     // Add useEffect to handle maxSelectionSize updates
     useEffect(() => {

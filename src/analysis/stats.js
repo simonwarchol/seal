@@ -1,4 +1,4 @@
-// Numeric helpers matching what the Python server computed with pandas/numpy.
+// Numeric helpers that match pandas and numpy, which the paper's analysis used.
 
 // Mean that skips NaN, like pandas. `rows` limits it to those row numbers.
 export function nanMean(values, rows) {
@@ -27,7 +27,7 @@ export function nanExtent(values) {
   return min <= max ? [min, max] : [NaN, NaN];
 }
 
-// What the server returned when a feature has no spread to plot.
+// The histogram for a feature with no spread to plot.
 export function emptyHistogram(binCount = 20) {
   return {
     counts: new Array(binCount).fill(0),

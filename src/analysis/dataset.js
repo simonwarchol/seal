@@ -2,7 +2,9 @@ import { parquetMetadata, parquetRead, parquetSchema } from "hyparquet";
 import { nanExtent, nanMean, sampleIndices } from "./stats.js";
 
 // Loads a dataset's per-cell table (df.parquet) and SHAP values (shap.parquet)
-// into typed arrays, once per dataset.
+// into typed arrays, once per dataset. Each table comes from a source: the URL
+// of its Parquet file or, for a DataFrame passed to the Jupyter widget, the
+// file's bytes (an ArrayBuffer).
 
 // Larger files are refused instead of downloaded. The demo datasets are a few
 // MB.
@@ -10,26 +12,28 @@ const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const POSITION_COLUMNS = ["CellID", "X_centroid", "Y_centroid", "UMAP_X", "UMAP_Y"];
 const SUBSAMPLE_SIZE = 1000;
 
+// Loads, by table source and then SHAP source.
 const loaded = new Map();
 
-export function loadDataset({ parquetUrl, shapUrl }) {
-  const key = `${parquetUrl} ${shapUrl}`;
-  if (!loaded.has(key)) {
-    const loading = readDataset(parquetUrl, shapUrl);
+export function loadDataset({ table, shap }) {
+  if (!loaded.has(table)) loaded.set(table, new Map());
+  const byShap = loaded.get(table);
+  if (!byShap.has(shap)) {
+    const loading = readDataset(table, shap);
     // Forget a failed load so the next request tries again.
-    loading.catch(() => loaded.delete(key));
-    loaded.set(key, loading);
+    loading.catch(() => byShap.delete(shap));
+    byShap.set(shap, loading);
   }
-  return loaded.get(key);
+  return byShap.get(shap);
 }
 
-async function readDataset(parquetUrl, shapUrl) {
+async function readDataset(tableSource, shapSource) {
   // One controller for both downloads, so a refused file stops the other one too.
   const controller = new AbortController();
   let tableFile;
   let shapFile;
   try {
-    [tableFile, shapFile] = await Promise.all([fetchFile(parquetUrl, controller), fetchFile(shapUrl, controller)]);
+    [tableFile, shapFile] = await Promise.all([readSource(tableSource, controller), readSource(shapSource, controller)]);
   } catch (error) {
     controller.abort();
     throw error;
@@ -38,7 +42,7 @@ async function readDataset(parquetUrl, shapUrl) {
   const shapMetadata = parquetMetadata(shapFile);
   const rowCount = Number(tableMetadata.num_rows);
   if (Number(shapMetadata.num_rows) !== rowCount) {
-    throw new Error(`${shapUrl} has ${shapMetadata.num_rows} rows, but ${parquetUrl} has ${rowCount}`);
+    throw new Error(`${sourceName(shapSource, "shap")} has ${shapMetadata.num_rows} rows, but ${sourceName(tableSource, "df")} has ${rowCount}`);
   }
 
   // The features are the SHAP columns; df.parquet holds their raw values.
@@ -47,7 +51,7 @@ async function readDataset(parquetUrl, shapUrl) {
   const available = new Set(columnNames(tableMetadata));
   const missing = tableColumns.filter((name) => !available.has(name));
   if (missing.length > 0) {
-    throw new Error(`${parquetUrl} has no column ${missing.join(", ")}`);
+    throw new Error(`${sourceName(tableSource, "df")} has no column ${missing.join(", ")}`);
   }
 
   const [table, shap] = await Promise.all([
@@ -56,13 +60,13 @@ async function readDataset(parquetUrl, shapUrl) {
   ]);
   const featureValues = Object.fromEntries(features.map((feature) => [feature, table[feature]]));
 
-  // Dataset-wide context returned with every selection, as the server did.
+  // Dataset-wide context returned with every selection.
   const summary = {
     embedding_ranges: [nanExtent(table.UMAP_X), nanExtent(table.UMAP_Y)],
     spatial_ranges: [nanExtent(table.X_centroid), nanExtent(table.Y_centroid)],
     embedding_subsample: sampleIndices(rowCount, SUBSAMPLE_SIZE, 1).map((row) => [table.UMAP_X[row], table.UMAP_Y[row]]),
     spatial_subsample: sampleIndices(rowCount, SUBSAMPLE_SIZE, 2).map((row) => [table.X_centroid[row], table.Y_centroid[row]]),
-    // The server averaged a fixed list of marker names; only the SHAP features are used.
+    // Averaged over the SHAP features only.
     global_mean_features: Object.fromEntries(features.map((feature) => [feature, nanMean(featureValues[feature])])),
   };
 
@@ -80,6 +84,15 @@ async function readDataset(parquetUrl, shapUrl) {
     // Nearest-neighbor indexes, built on first use (see compute.js).
     indexes: {},
   };
+}
+
+function readSource(source, controller) {
+  return typeof source === "string" ? fetchFile(source, controller) : source;
+}
+
+// argument: the widget's argument that gave the bytes (df or shap).
+function sourceName(source, argument) {
+  return typeof source === "string" ? source : `the widget's ${argument} DataFrame`;
 }
 
 // A plain GET of the whole file: the bucket's CORS rules allow GET but not HEAD,
