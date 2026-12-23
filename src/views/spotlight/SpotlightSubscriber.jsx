@@ -13,7 +13,7 @@ import { BorderOuter as BorderOuterIcon } from '@material-ui/icons';
 import { Title as TitleIcon } from '@material-ui/icons';
 import ToolMenu from "./ToolMenu";
 import { makeBoundingBox } from "@vivjs/layers";
-import { getApiUrl } from '../../config/api.js'
+import { requestNeighborhood, requestSelection } from '../../analysis/index.js'
 
 import {
   TitleInfo,
@@ -2643,13 +2643,10 @@ export function SpotlightSubscriber(props) {
       const neighborhoodRadius = useStore.getState().neighborhoodRadius;
       const neighborhoodCoordinateSpace = useStore.getState().neighborhoodCoordinateSpace;
 
-      const baseNeighborhoodUrl = serverUrl ? `${serverUrl}/neighborhood` : getApiUrl("neighborhood");
-      const response = await fetch(`${baseNeighborhoodUrl}/${datasetId}`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
+      return requestNeighborhood({
+        datasetId,
+        serverUrl,
+        body: {
           name: path[0] + ' Neighbors',
           path: path,
           set: setSelection.map(id => [id]),
@@ -2657,15 +2654,8 @@ export function SpotlightSubscriber(props) {
           knn: neighborhoodKnn,
           radius: neighborhoodRadius,
           coordinate_space: neighborhoodCoordinateSpace
-        })
+        }
       });
-
-      if (!response.ok) {
-        throw new Error('Network response was not ok');
-      }
-
-      const data = await response.json();
-      return data.data;
     };
     fetchNeighborhoodData(path, set)
 
@@ -2694,23 +2684,15 @@ export function SpotlightSubscriber(props) {
       if (!path || path?.length === 0) return null;
 
       try {
-        const selectionUrl = serverUrl ? `${serverUrl}/selection` : getApiUrl("selection");
-        const selectionPost = await fetch(`${selectionUrl}/${datasetId}`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({ ...setSelection, path }),
+        const selectionData = await requestSelection({
+          datasetId,
+          serverUrl,
+          body: { ...setSelection, path },
         });
-
-        if (!selectionPost.ok) {
-          throw new Error(`Failed to fetch selection data: ${selectionPost.statusText}`);
-        }
-        const selectionData = await selectionPost.json();
         return {
           [path[0]]: {
             ...setFeatures[path[0]],
-            [path[1]]: selectionData?.data
+            [path[1]]: selectionData
           }
         };
       } catch (error) {

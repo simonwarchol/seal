@@ -10,7 +10,7 @@ import { iconConfigs } from './SetOperationIcon';
 import { LayerControllerMemoized } from '../controller/LayerControllerSubscriber';
 import { DEFAULT_RASTER_LAYER_PROPS } from "@vitessce/spatial-utils";
 import SelectionColumn from './SelectionColumn';
-import { getApiUrl } from '../../config/api';
+import { requestSetCompare } from '../../analysis/index.js';
 import '../../index.css';
 
 const OPERATION_NAMES = {
@@ -193,13 +193,10 @@ function SelectionSummary({ selections = [], cellSets, setCellSetSelection, rast
 
         const fetchComparisonResults = async () => {
             try {
-                const comparisonUrl = serverUrl ? `${serverUrl}/set-compare` : getApiUrl("set-compare");
-                const response = await fetch(`${comparisonUrl}/${datasetId}`, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                    },
-                    body: JSON.stringify({
+                const comparison = await requestSetCompare({
+                    datasetId,
+                    serverUrl,
+                    body: {
                         sets: [
                             {
                                 selection_ids: set1.set.map(cell => [cell[0]]),
@@ -210,16 +207,15 @@ function SelectionSummary({ selections = [], cellSets, setCellSetSelection, rast
                                 path: compareSelections[1].path
                             }
                         ]
-                    }),
+                    },
                 });
-                const responseData = await response.json();
                 if (mounted) {
                     setComparisonResults({
-                        operations: responseData.data.operations,
+                        operations: comparison.operations,
                         set1,
                         set2,
-                        set1_count: responseData.data.set1_count,
-                        set2_count: responseData.data.set2_count
+                        set1_count: comparison.set1_count,
+                        set2_count: comparison.set2_count
                     });
                 }
             } catch (error) {

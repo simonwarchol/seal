@@ -16,6 +16,8 @@ import {
   DataType as dt
 } from "@vitessce/constants";
 import useStore from "../store";
+import { getDatasetConfig } from "../config/datasets";
+import { preloadDataset } from "../analysis/index.js";
 
 import { ObsSetsManagerSubscriber } from "./setsManager/ObsSetsManagerSubscriber";
 import { LayerControllerSubscriber } from "./controller/LayerControllerSubscriber";
@@ -25,6 +27,7 @@ import { SpotlightSubscriber } from "./spotlight/SpotlightSubscriber";
 function Viewer({ value, setValue, height, config, width }) {
   const [windowHeight, setWindowHeight] = useState(window.innerHeight);
   const datasetId = useStore((state) => state.datasetId);
+  const serverUrl = useStore((state) => state.serverUrl);
   const setInitialChannels = useStore((state) => state.setInitialChannels);
 
   useEffect(() => {
@@ -142,38 +145,18 @@ function Viewer({ value, setValue, height, config, width }) {
 
 
 
-  const getDatasetConfig = (datasetId) => {
-    const baseUrl = `https://seal-vis.s3.us-east-1.amazonaws.com/${datasetId}`;
-    const conf = {
-      embeddingImageUrl: `${baseUrl}/hybrid.ome.tif`,
-      embeddingSegmentationUrl: `${baseUrl}/hybrid.mask.ome.tif`,
-      parquetUrl: `${baseUrl}/df.parquet`,
-      csvUrl: `${baseUrl}/df.csv`,
-      clusterColumns: ["cluster"],
-      imageUrl: `${baseUrl}/image.ome.tif`,
-      segmentationUrl: `${baseUrl}/image.mask.ome.tif`,
-      contourUrl: `${baseUrl}/contour.json`,
-      shapUrl: `${baseUrl}/shap.parquet`
-    };
-    if (datasetId === 'WD-76845-097') {
-      conf.clusterColumns = ["hdbscan"];
-      // conf.csvUrl = "https://seal-vis.s3.us-east-1.amazonaws.com/WD-76845-097/df.csv";
-      conf.csvUrl = "https://seal-vis.s3.us-east-1.amazonaws.com/WD-76845-097/small.csv";
-      conf.imageUrl = "https://lin-2021-crc-atlas.s3.amazonaws.com/data/WD-76845-097.ome.tif";
-      // conf.segmentationUrl = "https://vae-bed.s3.us-east-2.amazonaws.com/good-WD-76845-097.ome.tiff";
-      conf.initialChannels = ["Collagen", "Desmin", "CD20"];
-    }
-    if (datasetId === 'melanoma') {
-      conf.csvUrl = "https://seal-vis.s3.us-east-1.amazonaws.com/melanoma/small.csv";
-
-    }
-    return conf;
-  };
-
-
   const dataset = useMemo(() => {
     return config || getDatasetConfig(datasetId);
   }, [config, datasetId]);
+
+  // Without an analysis server, selections are summarized in the browser:
+  // start downloading the tables now.
+  useEffect(() => {
+    if (!datasetId || serverUrl) return;
+    preloadDataset(datasetId).catch((error) => {
+      console.warn("Selection summaries are unavailable:", error.message);
+    });
+  }, [datasetId, serverUrl]);
   // console.log('dataset', dataset);
 
   // Set initial channels from dataset config  

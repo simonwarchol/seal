@@ -6,7 +6,7 @@ import { VisibilityOutlined, VisibilityOffOutlined } from '@mui/icons-material';
 import IconButton from '@mui/material/IconButton';
 import NeighborhoodIcon from "../../public/NeighborhoodIcon.svg";
 import useStore from '../../store';
-import { getApiUrl } from '../../config/api';
+import { requestNeighborhood } from '../../analysis/index.js';
 
 function SelectionColumn(props) {
     const [showNeighborhood, setShowNeighborhood] = useState(false);
@@ -27,13 +27,10 @@ function SelectionColumn(props) {
         const getNeighborhoodData = async () => {
             try {
                 if (!props?.setFeature?.selection_ids || !props.selection?.path) return;
-                const baseNeighborhoodUrl = serverUrl ? `${serverUrl}/neighborhood` : getApiUrl("neighborhood");
-                const response = await fetch(`${baseNeighborhoodUrl}/${datasetId}`, {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({
+                const data = await requestNeighborhood({
+                    datasetId,
+                    serverUrl,
+                    body: {
                         name: props.selection.path[0] + ' Neighbors',
                         path: props.selection.path,
                         set: props?.setFeature?.selection_ids?.map(id => [id]),
@@ -41,16 +38,9 @@ function SelectionColumn(props) {
                         knn: neighborhoodKnn,
                         radius: neighborhoodRadius,
                         coordinate_space: neighborhoodCoordinateSpace
-                    })
+                    }
                 });
-
-                if (!response.ok) {
-                    throw new Error('Network response was not ok');
-                }
-
-                const data = await response.json();
-                console.log('data', data)
-                setNeighborhoodData(data.data);
+                setNeighborhoodData(data);
             } catch (error) {
                 console.error('Error fetching neighborhood data:', error);
                 setNeighborhoodData(null);
