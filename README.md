@@ -42,9 +42,9 @@ Then point the widget at a dataset:
 ```python
 from seal_widget import Seal
 
-base = "https://seal-vis.s3.us-east-1.amazonaws.com/exemplar-001"
+base = "https://seal-vis.s3.us-east-1.amazonaws.com/exemplar-001v2"
 config = {
-    "datasetId": "exemplar-001",
+    "datasetId": "exemplar-001v2",
     "imageUrl": f"{base}/image.ome.tif",
     "segmentationUrl": f"{base}/image.mask.ome.tif",
     "embeddingImageUrl": f"{base}/hybrid.ome.tif",

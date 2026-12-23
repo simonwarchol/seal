@@ -5,7 +5,7 @@ import { nanExtent, nanMean, sampleIndices } from "./stats.js";
 // into typed arrays, once per dataset.
 
 // Larger files are refused instead of downloaded. The demo datasets are a few
-// MB; the unlisted WD-76845-097 and melanoma tables are hundreds of MB.
+// MB.
 const MAX_FILE_BYTES = 100 * 1024 * 1024;
 const POSITION_COLUMNS = ["CellID", "X_centroid", "Y_centroid", "UMAP_X", "UMAP_Y"];
 const SUBSAMPLE_SIZE = 1000;

@@ -90,10 +90,6 @@ def get_dataset_paths(
         "shap_path": f"{base_url}/shap.parquet",
     }
 
-    # Special remote override(s)
-    if dataset_name == "WD-76845-097":
-        remote["set_csv_path"] = f"{base_url}/small.csv"
-
     # Probe remote existence (HEAD a small set of canonical files)
     try:
         ok = True
