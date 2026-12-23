@@ -26,6 +26,7 @@ dependencies = [
     "scikit-learn==1.5.2",
     "starlette==0.46.1",
     "fastparquet>=2024.11.0",
+    "requests>=2.32.3",
 ]
 readme = "README.md"
 

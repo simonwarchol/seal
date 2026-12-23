@@ -479,7 +479,7 @@ section .wave span:nth-child(3) {
   font-size: 1.5rem !important;
 }
 
-.affiliations-text {
+.affiliations-text, .venue-text {
   font-size: 1.3rem !important;
 }
 
@@ -492,7 +492,7 @@ section .wave span:nth-child(3) {
     font-size: .9rem !important;
   }
 
-  .affiliations-text {
+  .affiliations-text, .venue-text {
     font-size: .8rem !important;
   }
 }
@@ -506,7 +506,7 @@ section .wave span:nth-child(3) {
     font-size: .8rem !important;
   }
 
-  .affiliations-text {
+  .affiliations-text, .venue-text {
     font-size: .7rem !important;
   }
 }

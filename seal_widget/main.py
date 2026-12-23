@@ -119,8 +119,11 @@ def get_dataset_paths(
     return local
 
 
-def load_dataset(dataset_name, df=None):
-    """Load a specific dataset, replacing any currently loaded dataset"""
+def load_dataset(dataset_name, df=None, shap_path=None):
+    """Load a specific dataset, replacing any currently loaded dataset.
+
+    df and shap_path, when given, replace the cell table and SHAP file found
+    from the dataset name."""
     global CURRENT_DATASET
 
     # If the requested dataset is already loaded, return
@@ -198,7 +201,7 @@ def load_dataset(dataset_name, df=None):
     }
 
     try:
-        shap_store = pd.read_parquet(paths["shap_path"])
+        shap_store = pd.read_parquet(shap_path or paths["shap_path"])
     except:
         data_base = get_data_base_path()
         shap_store = np.load(

@@ -60,7 +60,7 @@ config = {
 Seal(df=None, config=config)
 ```
 
-The widget starts SEAL's analysis server (FastAPI, port 8181) in a background thread; it computes the set summaries, neighborhoods and set comparisons.
+With `df=None` and `parquetUrl` and `shapUrl` at public URLs, as here, the widget computes the set summaries, neighborhoods and set comparisons in the browser, like the web app, so it also works in Google Colab. Pass a pandas DataFrame of cells as `df` instead (one row per row of `shapUrl`'s table, in the same order) and the widget starts SEAL's analysis server (FastAPI, port 8181) in a background thread to compute them from that DataFrame. The browser can reach that server only when the notebook runs on your own machine, so this doesn't work in Colab.
 
 ## Data format
 

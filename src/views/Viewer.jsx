@@ -153,10 +153,10 @@ function Viewer({ value, setValue, height, config, width }) {
   // start downloading the tables now.
   useEffect(() => {
     if (!datasetId || serverUrl) return;
-    preloadDataset(datasetId).catch((error) => {
+    preloadDataset(datasetId, dataset).catch((error) => {
       console.warn("Selection summaries are unavailable:", error.message);
     });
-  }, [datasetId, serverUrl]);
+  }, [datasetId, dataset, serverUrl]);
   // console.log('dataset', dataset);
 
   // Set initial channels from dataset config  
